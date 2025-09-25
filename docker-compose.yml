@@ -1,43 +1,36 @@
 version: '3.8'
 
 services:
-  dind:  # Docker-in-Docker service: Allows Jenkins to run Docker commands safely in an isolated environment (privileged mode for daemon).
+  dind:  # Docker-in-Docker service: Allows Jenkins to run Docker commands safely.
     image: docker:dind
     platform: linux/arm64  # Ensures compatibility with ARM64 architecture (M1 Mac VM).
     privileged: true  # Enables DinD to host a Docker daemon.
     networks:
-      - jenkins  # Custom network for secure communication between services.
+      - project2-compose_jenkins  # Custom network for secure communication.
     container_name: dind
-    environment:
-      DOCKER_TLS_CERTDIR: /certs  # Enables TLS for secure Docker API access.
     volumes:
-      - docker-certs-ca:/certs/ca  # Persists CA certificates.
-      - docker-certs-client:/certs/client  # Shares client certificates with Jenkins.
-      - jenkins-data:/var/jenkins_home  # Shares Jenkins data for persistence.
+      - jenkins-data:/var/jenkins_home  # Persist Jenkins data.
 
-  jenkins:  # Jenkins service: Runs the CI/CD server, connected to DinD for building/pushing images.
+  jenkins:  # Jenkins service: Runs the CI/CD server, connected to DinD.
     image: jenkins/jenkins:lts-jdk11
     platform: linux/arm64  # Ensures compatibility with ARM64 architecture.
     container_name: jenkins
+    user: root  # Run as root to access the Docker socket.
     restart: unless-stopped  # Restarts automatically unless stopped manually.
     networks:
-      - jenkins
+      - project2-compose_jenkins
     environment:
-      DOCKER_HOST: tcp://dind:2376  # Points to DinD's Docker daemon via TLS (matches network alias from reference).
-      DOCKER_CERT_PATH: /certs/client  # Path to TLS client certs.
-      DOCKER_TLS_VERIFY: 1  # Enforces TLS verification for security.
+      DOCKER_HOST: unix:///var/run/docker.sock  # Use Docker socket.
     volumes:
-      - docker-certs-client:/certs/client:ro  # Mounts certs read-only.
-      - jenkins-data:/var/jenkins_home  # Persists Jenkins configs, jobs, etc.
-      - /usr/bin/docker:/usr/bin/docker  # Mounts host Docker CLI for Jenkins to execute Docker commands.
+      - jenkins-data:/var/jenkins_home  # Persist Jenkins configs, jobs, etc.
+      - /var/run/docker.sock:/var/run/docker.sock  # Mount DinD socket
+      - /usr/bin/docker:/usr/bin/docker  # Mount host Docker CLI.
     ports:
       - 8080:8080  # Jenkins UI port.
       - 50000:50000  # Agent communication port.
 
 networks:
-  jenkins:  # Isolated bridge network to prevent external exposure.
+  project2-compose_jenkins:  # Network based on project directory.
 
 volumes:
-  docker-certs-ca:  # Named volume for CA certs (persistence across restarts).
-  docker-certs-client:  # Named volume for client certs.
-  jenkins-data:  # Named volume for Jenkins home (caches layers, plugins).
+  jenkins-data:  # Named volume for Jenkins home.
